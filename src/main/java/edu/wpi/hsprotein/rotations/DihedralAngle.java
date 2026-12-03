@@ -67,18 +67,16 @@ final class Constants {
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] glycine = new DihedralAngle[] {};
-
-  public static final DihedralAngle[] histidine = new DihedralAngle[] {
-      new DihedralAngle("N", "CA", "CB", "CG",
-          new String[] { "CG", "ND1", "HD1", "CE1", "HE1", "CD2", "HD2", "NE2", "HB2", "HB3" },
-          new String[] { "HB2", "HB3", "CG" },
-          new String[] { "N", "H", "C", "O", "HA" }),
-      new DihedralAngle("CA", "CB", "CG", "ND1",
-          new String[] { "HD2", "ND1", "HE1", "HE2", "NE2", "CD2", "CE1" },
-          new String[] { "HD2", "ND1", "HE1", "HE2", "NE2", "CD2", "CE1" },
-          new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
-  };
+	public static final DihedralAngle[] histidine = new DihedralAngle[] {
+			new DihedralAngle("N", "CA", "CB", "CG",
+					new String[] { "CG", "ND1", "HD1", "CE1", "HE1", "HE2", "CD2", "HD2", "NE2", "HB2", "HB3" },
+					new String[] { "HB2", "HB3", "CG" },
+					new String[] { "N", "H", "C", "O", "HA" }),
+			new DihedralAngle("CA", "CB", "CG", "ND1",
+					new String[] { "HD2", "ND1", "HE1", "HE2", "NE2", "CD2", "CE1" },
+					new String[] { "HD2", "ND1", "HE1", "HE2", "NE2", "CD2", "CE1" },
+					new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
+	};
 
   public static final DihedralAngle[] isoleucine = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG1",
@@ -172,8 +170,6 @@ final class Constants {
           new String[] { "OD1", "ND2", "HD21", "HD22" },
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
-
-  public static final DihedralAngle[] proline = new DihedralAngle[] {};
 
   public static final DihedralAngle[] glutamine = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
@@ -323,8 +319,6 @@ public record DihedralAngle(
         return Constants.glutamicAcid;
       case "phe":
         return Constants.phenylalanine;
-      case "gly":
-        return Constants.glycine;
       case "his":
         return Constants.histidine;
       case "ile":
@@ -337,8 +331,6 @@ public record DihedralAngle(
         return Constants.methionine;
       case "asn":
         return Constants.asparagine;
-      case "pro":
-        return Constants.proline;
       case "gln":
         return Constants.glutamine;
       case "arg":
@@ -381,8 +373,52 @@ public record DihedralAngle(
     plane.setY(plane.getY() * abc.getY());
     plane.setZ(plane.getZ() * abc.getZ());
     if (plane.getX() + plane.getY() + plane.getZ() < 0)
-      return angle;
-    else
       return 360 - angle;
+    else
+      return angle;
   }
+
+	public static double getRadius(String resName) {
+		switch (resName.toLowerCase()) {
+			case "ala":
+				return 4;
+			case "cys":
+				return 5.5;
+			case "asp":
+				return 6.5;
+			case "glu":
+				return 7;
+			case "phe":
+				return 9;
+			case "his":
+				return 8;
+			case "ile":
+				return 7;
+			case "lys":
+				return 9.5;
+			case "leu":
+				return 7;
+			case "met":
+				return 9;
+			case "asn":
+				return 7;
+			case "gln":
+				return 7.5;
+			case "arg":
+				return 10;
+			case "ser":
+				return 5.5;
+			case "thr":
+				return 6.5;
+			case "val":
+				return 6;
+			case "trp":
+				return 10.5;
+			case "tyr":
+				return 10;
+			default:
+				// we don't do anything with these residues so we can safely give 0
+				return 0;
+		}
+	}
 }

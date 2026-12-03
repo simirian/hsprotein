@@ -5,7 +5,7 @@ import sys
 from argparse import ArgumentParser
 
 from biotite.database.rcsb import fetch
-from biotite.structure import AtomArray, AtomArrayStack, filter_amino_acids, stack
+from biotite.structure import AtomArray, AtomArrayStack, filter_amino_acids
 from biotite.structure.io.pdbx import CIFBlock, CIFFile, get_structure, set_structure
 from hydride import add_hydrogen, relax_hydrogen  # type: ignore
 
@@ -58,11 +58,12 @@ def fetch_files() -> list[str]:
     return fetch(pdbids, "cif", outdir, verbose=True, overwrite=override)
 
 
-def get_structure_data(cif: CIFFile) -> AtomArray | AtomArrayStack:
+def get_structure_data(cif: CIFFile) -> AtomArray:
     """Gets structure data from a cif file in a way that is compatible with Biojava."""
-    return get_structure(
+    struct = get_structure(
         cif, include_bonds=True, extra_fields=["charge", "B_iso_or_equiv"]
     )
+    return struct if isinstance(struct, AtomArray) else struct[0]
 
 
 def cif_new_with(cif: CIFFile, structure: AtomArray | AtomArrayStack) -> CIFFile:
@@ -75,6 +76,7 @@ def cif_new_with(cif: CIFFile, structure: AtomArray | AtomArrayStack) -> CIFFile
                     "entity_poly": cif[model]["entity_poly"],
                     "entity_poly_seq": cif[model]["entity_poly_seq"],
                     "struct_asym": cif[model]["struct_asym"],
+                    "pdbx_poly_seq_scheme": cif[model]["pdbx_poly_seq_scheme"],
                 }
             )
             for model in cif.keys()  # noqa
@@ -88,62 +90,6 @@ def cif_new_with(cif: CIFFile, structure: AtomArray | AtomArrayStack) -> CIFFile
     return new
 
 
-def remove_altlocs(cif: CIFFile) -> CIFFile:
-    """Filters out alternate locations from a CIF file."""
-    # reading the structure is enough to remove altlocs
-    s = get_structure_data(cif)
-    return cif_new_with(cif, s)
-
-
-def filter_aa(cif: CIFFile) -> CIFFile:
-    """Filters a CIF file so it only contains amino acid residues."""
-    s = get_structure_data(cif)
-    if isinstance(s, AtomArrayStack):
-        s = s[:, filter_amino_acids(s)]
-    else:
-        s = s[filter_amino_acids(s)]
-    return cif_new_with(cif, s)
-
-
-def del_h(s: AtomArray | AtomArrayStack) -> AtomArray | AtomArrayStack:
-    """Deletes hydrogen and deuterium from a structure."""
-    if isinstance(s, AtomArrayStack):
-        noh = s[:, ~(s.element == "H")]
-        return noh[:, ~(noh.element == "D")]
-    else:
-        noh = s[~(s.element == "H")]
-        return noh[~(noh.element == "D")]
-
-
-def add_h(structure: AtomArray | AtomArrayStack) -> AtomArray | AtomArrayStack:
-    """Uses Hydride to add hydrogen atoms to a structure that doesn't have them."""
-    if not isinstance(structure, AtomArrayStack):
-        structure = stack(structure)
-    arrays = []
-    for a in structure:
-        a, _ = add_hydrogen(a)
-        a.coord = relax_hydrogen(a, iterations=10000)
-        arrays.append(a)
-    structure = stack(arrays)
-    return structure
-
-
-def fix_h(cif: CIFFile) -> CIFFile:
-    """Fixes hydrogen atoms in the structure by adding them or converting D to H."""
-    s = get_structure_data(cif)
-    return cif_new_with(cif, add_h(del_h(s)))
-
-
-def filter_chain(cif: CIFFile, chain_id: str) -> CIFFile:
-    """Discards every chain excpt the one which whose ID is given."""
-    s = get_structure_data(cif)
-    if isinstance(s, AtomArrayStack):
-        s = s[:, s.chain_id == chain_id]
-    else:
-        s = s[s.chain_id == chain_id]
-    return cif_new_with(cif, s)
-
-
 def process_files(files: list[str]) -> None:
     """Processes the fetched files."""
     with open(infile) as f:
@@ -155,38 +101,32 @@ def process_files(files: list[str]) -> None:
     for file in files:
         pdbid = os.path.splitext(os.path.basename(file))[0]
         name, ext = os.path.splitext(os.path.normpath(file))
-        print("\x1b[F\x1b[Kprocessing", pdbid)
+        if not override and os.path.exists(name + "_P" + ext):
+            continue
 
+        print("\x1b[F\x1b[Kprocessing", pdbid)
         cif: CIFFile = CIFFile.read(file)
 
-        noalt_file = name + "_noalt" + ext
-        if not override and os.path.exists(noalt_file):
-            cif.read(noalt_file)
-        else:
-            cif = remove_altlocs(cif)
-            cif.write(noalt_file)
+        # getting the structure data will remove alternate locations
+        struct = get_structure_data(cif)
 
-        aaonly_file = name + "_aaonly" + ext
-        if not override and os.path.exists(aaonly_file):
-            cif.read(aaonly_file)
-        else:
-            cif = filter_aa(cif)
-            cif.write(aaonly_file)
+        # remove non-residue atoms that we don't care about
+        struct = struct[filter_amino_acids(struct)]
 
-        withh_file = name + "_withh" + ext
-        if not override and os.path.exists(withh_file):
-            cif.read(withh_file)
-        else:
-            cif = fix_h(cif)
-            cif.write(withh_file)
+        # filter for only the chain we want
+        if pdbid in chains and chains[pdbid] != "":
+            struct = struct[struct.chain_id == chains[pdbid]]
 
-        fchain_file = name + "_fchain" + ext
-        if not override and os.path.exists(fchain_file):
-            pass
-        else:
-            if pdbid in chains and chains[pdbid] != "":
-                cif = filter_chain(cif, chains[pdbid])
-            cif.write(fchain_file)
+        # filter out existing hydrogen and deuterium
+        struct = struct[~(struct.element == "H")]
+        struct = struct[~(struct.element == "D")]
+
+        # add hydrogen
+        struct, _ = add_hydrogen(struct)
+        struct.coord = relax_hydrogen(struct, iterations=4096)
+
+        cif = cif_new_with(cif, struct)
+        cif.write(name + "_P" + ext)
 
 
 def main() -> None:

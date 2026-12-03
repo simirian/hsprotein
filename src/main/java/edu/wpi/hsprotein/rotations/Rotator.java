@@ -1,8 +1,10 @@
 // Get rotated idiot
 package edu.wpi.hsprotein.rotations;
 
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedList;
 
 import org.biojava.nbio.structure.Atom;
 import org.biojava.nbio.structure.Calc;
@@ -11,87 +13,126 @@ import org.biojava.nbio.structure.Group;
 import org.biojava.nbio.structure.align.util.RotationAxis;
 
 /**
+ * InnerRotator
+ */
+final record DihedralAtomCache(
+		Atom a1, Atom a2, Atom a3, Atom a4,
+		Atom[] rotations,
+		Atom[] mightClash,
+		Atom[] clashesWith) {
+}
+
+/**
  * A class containing all rotational operations. Will be greatly expanded in the future.
  */
 public class Rotator {
 	Group group;
 	Chain chain;
-	Boolean shouldSaveEnergy;
+	String resName;
 	DihedralAngle[] dihAngles;
 
 	double lowestTotalEnergy;
 	ArrayList<int[]> lowestEnergyAngles;
 	double[] allEnergy;
+	int[] startAngles;
+	int[] originalAngles;
+
+	Atom[] nearAtoms;
+	DihedralAtomCache[] atomCaches;
 
 	/**
 	 * An object representing the rotation of the provided amino acid group.
-	 * 
+	 *
 	 * @param chain the protein chain containing {@code group}
 	 * @param group the group of atoms to rotate
-	 * @param saveEnergy whether to save all calculated energy outputs or not
 	 */
-	public Rotator(Group group, Chain chain, boolean saveEnergy) {
+	public Rotator(Group group, Chain chain) {
 		this.group = group;
 		this.chain = chain;
-		shouldSaveEnergy = saveEnergy;
-		dihAngles = DihedralAngle.getDihedrals(group.getPDBName());
+		resName = group.getPDBName();
+		dihAngles = DihedralAngle.getDihedrals(resName);
+
 		lowestTotalEnergy = Integer.MAX_VALUE;
 		lowestEnergyAngles = new ArrayList<>();
 
-		// Zero out the dihedral angles of the amino acid
-		zeroOutAminoAcid();
+		// Get the nearby atoms to generate the atom cache
+		Atom center = group.getAtom("CB");
+		if (center == null)
+			throw new RuntimeException("Residue missing CB!");
+		double radius = DihedralAngle.getRadius(resName);
+		nearAtoms = CalcEnergy.getNearAtoms(center, radius, chain);
 
-		// Only save energy if necessary due to storage size
-		if (saveEnergy) {
-			if (dihAngles.length > 5) {
-				System.out.println("Cannot save all energy outputs for each dihedral angle due to storage capacity issues.");
-			}
-			else {
-				allEnergy = new double[(int) Math.pow(360/5, dihAngles.length)];
-			}
+		// Generate the atom cache for this residue
+		LinkedList<DihedralAtomCache> cacheList = new LinkedList<DihedralAtomCache>();
+		for (DihedralAngle dih : dihAngles) {
+			LinkedList<Atom> clashesWith = new LinkedList<Atom>();
+			// We can clash with only nearby atoms from other residues, or ones from this residue which are in the clashesWith list
+			for (Atom atom : nearAtoms)
+				if (atom.getGroup().getResidueNumber() != group.getResidueNumber()
+						|| Arrays.stream(dih.clashesWith()).anyMatch(atom.getName()::equals))
+					clashesWith.add(atom);
+			DihedralAtomCache cache = new DihedralAtomCache(
+					group.getAtom(dih.a1()), group.getAtom(dih.a2()), group.getAtom(dih.a3()), group.getAtom(dih.a4()),
+					Arrays.stream(dih.rotations()).map(e -> group.getAtom(e)).filter(e -> e != null).toArray(Atom[]::new),
+					Arrays.stream(dih.mightClash()).map(e -> group.getAtom(e)).filter(e -> e != null).toArray(Atom[]::new),
+					clashesWith.toArray(Atom[]::new));
+			if (cache.a1() == null)
+				throw new RuntimeException("Missing a1 " + dih.a1() + " in " + resName);
+			if (cache.a2() == null)
+				throw new RuntimeException("Missing a2 " + dih.a2() + " in " + resName);
+			if (cache.a3() == null)
+				throw new RuntimeException("Missing a3 " + dih.a3() + " in " + resName);
+			if (cache.a4() == null)
+				throw new RuntimeException("Missing a4 " + dih.a4() + " in " + resName);
+			cacheList.add(cache);
 		}
+		atomCaches = cacheList.toArray(DihedralAtomCache[]::new);
+
+		originalAngles = (int[]) Array.newInstance(int.class, atomCaches.length);
+		for (int i = 0; i < atomCaches.length; ++i)
+			originalAngles[i] = (int) DihedralAngle.calcAngle(atomCaches[i].a1(), atomCaches[i].a2(), atomCaches[i].a3(),
+					atomCaches[i].a4());
+
+		// Zero out the dihedral angles of the amino acid
+		startAngles = (int[]) Array.newInstance(int.class, atomCaches.length);
+		Arrays.fill(startAngles, 60);
+		rotateToAngles(startAngles);
 	}
 
 	/**
 	 * Calculates the current output of the amino acid from its "true zero" position and resets it to that value.
 	 */
-	private void zeroOutAminoAcid() {
-		for (int i=0; i < dihAngles.length; i++) {
-			Atom atom1 = group.getAtom(dihAngles[i].a1());
-			Atom atom2 = group.getAtom(dihAngles[i].a2());
-			Atom atom3 = group.getAtom(dihAngles[i].a3());
-			Atom atom4 = group.getAtom(dihAngles[i].a4());
-			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(atom2, atom3), atom3, 0);
-			Atom[] rotatingAtoms = Arrays.stream(dihAngles[i].rotations()).map(a -> group.getAtom(a)).toArray(Atom[]::new);
-
-			// Rotate all connected atoms
-			dihedralAxis.rotate(rotatingAtoms, Math.toRadians(DihedralAngle.calcAngle(atom1, atom2, atom3, atom4)));
+	public void zeroOutAminoAcid() {
+		for (DihedralAtomCache cache : atomCaches) {
+			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(cache.a2(), cache.a3()), cache.a3(), 0);
+			dihedralAxis.rotate(cache.rotations(),
+					Math.toRadians(-DihedralAngle.calcAngle(cache.a1(), cache.a2(), cache.a3(), cache.a4())));
 		}
 	}
 
 	/**
 	 * Rotates each dihedral angle in a single residue by {@code angle[i]}°.
 	 *
-	 * @param group the group of atoms to rotate
+	 * @param group  the group of atoms to rotate
 	 * @param angles the angles to rotate each dihedral angle by, in order
 	 * @throws IllegalArgumentException if the length of angles is not the same as the number of dihedral angles in the group
 	 */
-	public void rotateSingleResidue(int[] angles) throws IllegalArgumentException {
-		if (dihAngles.length != angles.length) {
-			throw new IllegalArgumentException("There are " + dihAngles.length + " dihedral angles, but only " + angles.length + " rotational angles were provided");
+	public void rotateToAngles(int[] angles) throws IllegalArgumentException {
+		if (atomCaches.length != angles.length) {
+			throw new IllegalArgumentException(
+					"There are " + atomCaches.length + " dihedral angles, but only " + angles.length
+							+ " rotational angles were provided");
 		}
-
-		for (int i=0; i < angles.length; i++) {
-			Atom atom1 = group.getAtom(dihAngles[i].a2());
-			Atom atom2 = group.getAtom(dihAngles[i].a3());
-			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(atom1, atom2), atom2, 0);
-
-			// Define all atoms
-			Atom[] rotatingAtoms = Arrays.stream(dihAngles[i].rotations()).map(a -> group.getAtom(a)).toArray(Atom[]::new);
-
-			// Rotate all connected atoms
-			dihedralAxis.rotate(rotatingAtoms, Math.toRadians(angles[i]));
+		zeroOutAminoAcid();
+		for (int i = 0; i < atomCaches.length; ++i) {
+			DihedralAtomCache cache = atomCaches[i];
+			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(cache.a2(), cache.a3()), cache.a3(), 0);
+			dihedralAxis.rotate(cache.rotations(), Math.toRadians(angles[i]));
 		}
+	}
+
+	public void restoreRotation() {
+		rotateToAngles(originalAngles);
 	}
 
 	/**
@@ -102,55 +143,40 @@ public class Rotator {
 	 * @param currentEnergy the calculated energy of the previously rotated dihedral angles
 	 */
 	private void rotateFindEnergy(int currentIndex, int[] currentAngles, double currentEnergy) {
-		Atom atom1 = group.getAtom(dihAngles[currentIndex].a2());
-		Atom atom2 = group.getAtom(dihAngles[currentIndex].a3());
+		Atom atom1 = atomCaches[currentIndex].a2();
+		Atom atom2 = atomCaches[currentIndex].a3();
 		RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(atom1, atom2), atom2, 0);
 
-		// Define all atoms
-		Atom[] rotatingAtoms = Arrays.stream(dihAngles[currentIndex].rotations()).map(a -> group.getAtom(a)).toArray(Atom[]::new);
-
-		for (int i = 0; i < 360; i+=5) {
+		for (int i = 0; i < 360; i += 5) {
 			// Rotate all connected atoms
-			if (i != 0) dihedralAxis.rotate(rotatingAtoms, Math.toRadians(5));
+			if (i != 0)
+				dihedralAxis.rotate(atomCaches[currentIndex].rotations(), Math.toRadians(5));
 
 			// Calculate energy of the current dihedral angle
-			double totalEnergy = 0;
-			for (DihedralAngle dih : dihAngles) {
-				for (String cwAtom : dih.mightClash()) {
-					totalEnergy += CalcEnergy.calculateEnergy(cwAtom, dih.clashesWith(), group, chain);
-				}
-			}
-			// System.out.println("X" + (currentIndex + 1) + " - " + i + "° = " + totalEnergy);
-			totalEnergy += currentEnergy;
+			double totalEnergy = currentEnergy;
+			for (Atom clashAtom : atomCaches[currentIndex].mightClash())
+				totalEnergy += CalcEnergy.calculateEnergy(clashAtom, atomCaches[currentIndex].clashesWith());
 
 			// If not on the last dihedral angle, continue to rotate the later angles
-			if (currentIndex < dihAngles.length - 1) {
-				int[] newCurrentAngles = Arrays.copyOf(currentAngles, currentAngles.length + 1);
-				newCurrentAngles[currentIndex] = i;
-				rotateFindEnergy(currentIndex + 1, newCurrentAngles, totalEnergy);
+			if (currentIndex < atomCaches.length - 1) {
+				currentAngles[currentIndex] = i;
+				rotateFindEnergy(currentIndex + 1, currentAngles, totalEnergy);
 			}
+
 			// If on the last dihedral angle, calculate the energy of the entire side chain
 			else {
 				// Save the lowest energy and the angle of rotation from the initial orientation
 				if (totalEnergy < lowestTotalEnergy) {
 					lowestTotalEnergy = totalEnergy;
 					lowestEnergyAngles.clear();
-					lowestEnergyAngles.add(new int[dihAngles.length]);
-					lowestEnergyAngles.get(lowestEnergyAngles.size() - 1)[currentIndex] = i;
-
-					// Save lower chi angles to lowestEnergyAngles
-					for (int a = 0; a < currentAngles.length; a++) {
-						lowestEnergyAngles.get(lowestEnergyAngles.size() - 1)[a] = currentAngles[a];
-					}
 				}
-				else if (totalEnergy == lowestTotalEnergy) {
-					lowestEnergyAngles.add(new int[dihAngles.length]);
-					lowestEnergyAngles.get(lowestEnergyAngles.size() - 1)[currentIndex] = i;
-
-					// Save lower chi angles to lowestEnergyAngles
-					for (int a = 0; a < currentAngles.length; a++) {
-						lowestEnergyAngles.get(lowestEnergyAngles.size() - 1)[a] = currentAngles[a];
-					}
+				// record the current angles as competitors for the lowest energy
+				if (totalEnergy <= lowestTotalEnergy) {
+					currentAngles[currentIndex] = i;
+					int[] angles = currentAngles.clone();
+					for (int j = 0; j < startAngles.length; ++j)
+						angles[j] += startAngles[j];
+					lowestEnergyAngles.add(angles);
 				}
 			}
 		}
@@ -163,15 +189,46 @@ public class Rotator {
 	 *
 	 * @param dih the index of the dihedral angle currently being worked on
 	 */
-	private void rotateFast(int dih) {
-		Atom atom1 = group.getAtom(dihAngles[dih].a2());
-		Atom atom2 = group.getAtom(dihAngles[dih].a3());
+	private void rotateFast(int currentIndex, int[] currentAngles, double currentEnergy) {
+		Atom atom1 = atomCaches[currentIndex].a2();
+		Atom atom2 = atomCaches[currentIndex].a3();
 		RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(atom1, atom2), atom2, 0);
-		
-		// Define all atoms
-		Atom[] rotatingAtoms = Arrays.stream(dihAngles[dih].rotations()).map(a -> group.getAtom(a)).toArray(Atom[]::new);
 
-		// Optimized energy calculation and rotation code:
+		for (int i = 5 + startAngles[currentIndex]; i < 365 + startAngles[currentIndex]; i += 5) {
+			// Rotate all connected atoms
+			dihedralAxis.rotate(atomCaches[currentIndex].rotations(), Math.toRadians(5));
+
+			// Calculate energy of the current dihedral angle
+			double totalEnergy = currentEnergy;
+			for (Atom clashAtom : atomCaches[currentIndex].mightClash())
+				totalEnergy += CalcEnergy.calculateEnergy(clashAtom, atomCaches[currentIndex].clashesWith());
+
+			// Don't recurse if we're over the energy threshold
+			if (totalEnergy > lowestTotalEnergy)
+				continue;
+
+			// If not on the last dihedral angle, continue to rotate the later angles
+			if (currentIndex < atomCaches.length - 1) {
+				currentAngles[currentIndex] = i;
+				rotateFast(currentIndex + 1, currentAngles, totalEnergy);
+			}
+
+			// If on the last dihedral angle, calculate the energy of the entire side chain
+			else {
+				// Save the lowest energy and the angle of rotation from the initial orientation
+				if (totalEnergy < lowestTotalEnergy) {
+					lowestTotalEnergy = totalEnergy;
+					lowestEnergyAngles.clear();
+				}
+				// Record the current angles as competitors for the lowest energy
+				// (the check above makes sure we aren't over the lowest when we get here)
+				currentAngles[currentIndex] = i;
+				int[] angles = currentAngles.clone();
+				for (int j = 0; j < angles.length; ++j)
+					angles[j] = angles[j] % 360;
+				lowestEnergyAngles.add(angles);
+			}
+		}
 	}
 
 	/**
@@ -180,27 +237,37 @@ public class Rotator {
 	 * Then, sets the structure of the amino acid to the first of those angle combinations.
 	 */
 	public void rotateToLowestEnergy() {
-		DihedralAngle[] dihAngles = DihedralAngle.getDihedrals(group.getPDBName());
-
 		// Rotate the amino acid and find the lowest energy angle
-		rotateFindEnergy(0, new int[] {}, 0);
-		
-		// Report the best angles of rotation and their total energy
-		for (int i = 0; i < lowestEnergyAngles.size(); i++) {
-			System.out.print("The best angles of rotation were -> [");
-			for (int j = 0; j < dihAngles.length; j++) {
-				System.out.print(lowestEnergyAngles.get(i)[j] + "°" + (j == dihAngles.length - 1 ? "" : ", "));
-			}
-			System.out.println("]");
-		}
-		System.out.println("\nThe total energy of " + (dihAngles.length > 1 ? "these rotations" : "this rotation") + " was " + lowestTotalEnergy);
-
-		// Reset the dihedral angle to its initial orientation
-		int[] resetArray = new int[dihAngles.length];
-    Arrays.fill(resetArray, 5);     
-    rotateSingleResidue(resetArray);
+		rotateFast(0, (int[]) Array.newInstance(int.class, atomCaches.length), 0);
 
 		// Rotate the side chain to the lowest energy angle
-		rotateSingleResidue(lowestEnergyAngles.get(0));
+		rotateToAngles(lowestEnergyAngles.get(0));
+	}
+
+	/**
+	 * Returns the results of a rotation.
+	 * 
+	 * @return An {@link ArrayList} of every set of angles tied for the lowest energy.
+	 */
+	public ArrayList<int[]> getAngles() {
+		return lowestEnergyAngles;
+	}
+
+	/**
+	 * Returns the lowest energy achieved through the rotation.
+	 * 
+	 * @return The lowest energy.
+	 */
+	public double getEnergy() {
+		return lowestTotalEnergy;
+	}
+
+	/**
+	 * Gets the original angles before any rotation occurred.
+	 * 
+	 * @return The original angles.
+	 */
+	public int[] getOriginalAngles() {
+		return originalAngles;
 	}
 }
