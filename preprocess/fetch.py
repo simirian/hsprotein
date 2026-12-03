@@ -76,6 +76,7 @@ def cif_new_with(cif: CIFFile, structure: AtomArray | AtomArrayStack) -> CIFFile
                     "entity_poly": cif[model]["entity_poly"],
                     "entity_poly_seq": cif[model]["entity_poly_seq"],
                     "struct_asym": cif[model]["struct_asym"],
+                    "pdbx_poly_seq_scheme": cif[model]["pdbx_poly_seq_scheme"],
                 }
             )
             for model in cif.keys()  # noqa
