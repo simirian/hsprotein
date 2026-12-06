@@ -1,17 +1,17 @@
-package edu.wpi.hsprotein.rotations;
+package edu.wpi.hsprotein.data;
 
 import org.biojava.nbio.structure.Atom;
 import org.biojava.nbio.structure.Calc;
 
-final class Constants {
-  public static final DihedralAngle[] alanine = new DihedralAngle[] {
+final class DihedralAngleConstants {
+  public static final DihedralAngle[] ala = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "HB1",
           new String[] { "HB1", "HB2", "HB3" },
           new String[] { "HB1", "HB2", "HB3" },
           new String[] { "N", "C", "HA", "O", "H" })
   };
 
-  public static final DihedralAngle[] cysteine = new DihedralAngle[] {
+  public static final DihedralAngle[] cys = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "SG",
           new String[] { "SG", "HB2", "HB3", "HG" },
           new String[] { "SG", "HB2", "HB3" },
@@ -22,7 +22,7 @@ final class Constants {
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] asparticAcid = new DihedralAngle[] {
+  public static final DihedralAngle[] asp = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "OD1", "OD2", "HD2" },
           new String[] { "CG", "HB2", "HB3" },
@@ -37,7 +37,7 @@ final class Constants {
           new String[] { "OD1", "CB", "HB2", "HB3", "O", "H", "N", "C", "HA", "CA" })
   };
 
-  public static final DihedralAngle[] glutamicAcid = new DihedralAngle[] {
+  public static final DihedralAngle[] glu = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD", "HG2", "HG3", "OE1", "OE2", "HE2" },
           new String[] { "CG", "HB2", "HB3" },
@@ -56,7 +56,7 @@ final class Constants {
           new String[] { "OE1", "CG", "HG2", "HG3", "HB2", "HB3", "O", "H", "N", "C", "HA", "CB", "CA" })
   };
 
-  public static final DihedralAngle[] phenylalanine = new DihedralAngle[] {
+  public static final DihedralAngle[] phe = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "HD1", "HD2", "HE1", "HE2", "HZ", "CD1", "CD2", "CZ", "CE1", "CE2" },
           new String[] { "CG", "HB2", "HB3" },
@@ -67,7 +67,7 @@ final class Constants {
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
 
-	public static final DihedralAngle[] histidine = new DihedralAngle[] {
+	public static final DihedralAngle[] his = new DihedralAngle[] {
 			new DihedralAngle("N", "CA", "CB", "CG",
 					new String[] { "CG", "ND1", "HD1", "CE1", "HE1", "HE2", "CD2", "HD2", "NE2", "HB2", "HB3" },
 					new String[] { "HB2", "HB3", "CG" },
@@ -78,7 +78,7 @@ final class Constants {
 					new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
 	};
 
-  public static final DihedralAngle[] isoleucine = new DihedralAngle[] {
+  public static final DihedralAngle[] ile = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG1",
           new String[] { "CG1", "CG2", "HB", "HG12", "HG13", "CD1", "HD11", "HD12", "HD13", "HG21", "HG22", "HG23" },
           new String[] { "CG1", "CG2", "HB" },
@@ -97,7 +97,7 @@ final class Constants {
           new String[] { "CA", "CG1", "HB", "HD11", "HD12", "HD13", "HG12", "HG13", "O", "H", "N", "C", "HA", "CD1" })
   };
 
-  public static final DihedralAngle[] lysine = new DihedralAngle[] {
+  public static final DihedralAngle[] lys = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD", "HG2", "HG3", "CE", "HD2", "HD3", "NZ", "HE2", "HE3", "HZ1", "HZ2",
               "HZ3" },
@@ -122,7 +122,7 @@ final class Constants {
               "CB", "CA" }),
   };
 
-  public static final DihedralAngle[] leucine = new DihedralAngle[] {
+  public static final DihedralAngle[] leu = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD1", "CD2", "HG", "HD11", "HD12", "HD13", "HD21", "HD22", "HD23" },
           new String[] { "CG", "HB2", "HB3" },
@@ -141,7 +141,7 @@ final class Constants {
           new String[] { "CD1", "CB", "HG", "HD11", "HD12", "HD13", "HB2", "HB3", "O", "H", "N", "C", "HA", "CA" })
   };
 
-  public static final DihedralAngle[] methionine = new DihedralAngle[] {
+  public static final DihedralAngle[] met = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "SD", "HG2", "HG3", "CE", "HE1", "HE2", "HE3" },
           new String[] { "CG", "HB2", "HB3" },
@@ -160,7 +160,7 @@ final class Constants {
           new String[] { "CG", "HG2", "HG3", "HB2", "HB3", "O", "H", "N", "C", "HA", "CB", "CA" })
   };
 
-  public static final DihedralAngle[] asparagine = new DihedralAngle[] {
+  public static final DihedralAngle[] asn = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "OD1", "ND2", "HD21", "HD22" },
           new String[] { "CG", "HB2", "HB3" },
@@ -171,7 +171,7 @@ final class Constants {
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] glutamine = new DihedralAngle[] {
+  public static final DihedralAngle[] gln = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD", "HG2", "HG3", "OE1", "NE2", "HE21", "HE22" },
           new String[] { "CG", "HB2", "HB3" },
@@ -186,7 +186,7 @@ final class Constants {
           new String[] { "CB", "HG2", "HG3", "HB2", "HB3", "O", "H", "N", "C", "HA", "CA" })
   };
 
-  public static final DihedralAngle[] arginine = new DihedralAngle[] {
+  public static final DihedralAngle[] arg = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD", "HG2", "HG3", "NE", "HD2", "HD3", "CZ", "HE", "NH1", "NH2", "HH11",
               "HH12", "HH21", "HH22" },
@@ -207,7 +207,7 @@ final class Constants {
           new String[] { "CG", "HD2", "HD3", "HG2", "HG3", "HB2", "HB3", "O", "H", "N", "C", "HA", "CB", "CA" })
   };
 
-  public static final DihedralAngle[] serine = new DihedralAngle[] {
+  public static final DihedralAngle[] ser = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "OG",
           new String[] { "OG", "HB2", "HB3", "HG" },
           new String[] { "OG", "HB2", "HB3" },
@@ -218,7 +218,7 @@ final class Constants {
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] threonine = new DihedralAngle[] {
+  public static final DihedralAngle[] thr = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "OG1",
           new String[] { "OG1", "CG2", "HB", "HG1", "HG21", "HG22", "HG23" },
           new String[] { "OG1", "CG2", "HB" },
@@ -233,7 +233,7 @@ final class Constants {
           new String[] { "OG1", "CA", "HB", "HG1", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] valine = new DihedralAngle[] {
+  public static final DihedralAngle[] val = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG1",
           new String[] { "CG1", "CG2", "HB", "HG11", "HG12", "HG13", "HG21", "HG22", "HG23" },
           new String[] { "CG1", "CG2", "HB" },
@@ -248,7 +248,7 @@ final class Constants {
           new String[] { "CA", "CG1", "HB", "HG11", "HG12", "HG13", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] tryptophan = new DihedralAngle[] {
+  public static final DihedralAngle[] trp = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD1", "CD2", "HD1", "HE1", "HE3", "HZ2", "HZ3", "HH2", "NE1", "CE2",
               "CE3", "CZ2", "CZ3", "CH2" },
@@ -262,7 +262,7 @@ final class Constants {
           new String[] { "CA", "HB2", "HB3", "O", "H", "N", "C", "HA" })
   };
 
-  public static final DihedralAngle[] tyrosine = new DihedralAngle[] {
+  public static final DihedralAngle[] tyr = new DihedralAngle[] {
       new DihedralAngle("N", "CA", "CB", "CG",
           new String[] { "CG", "HB2", "HB3", "CD1", "CD2", "HD1", "HD2", "HE1", "HE2", "OH", "CE1", "CE2", "CZ", "HH" },
           new String[] { "CG", "HB2", "HB3" },
@@ -309,44 +309,25 @@ public record DihedralAngle(
    */
   public static DihedralAngle[] getDihedrals(String residue) {
     switch (residue.toLowerCase()) {
-      case "ala":
-        return Constants.alanine;
-      case "cys":
-        return Constants.cysteine;
-      case "asp":
-        return Constants.asparticAcid;
-      case "glu":
-        return Constants.glutamicAcid;
-      case "phe":
-        return Constants.phenylalanine;
-      case "his":
-        return Constants.histidine;
-      case "ile":
-        return Constants.isoleucine;
-      case "lys":
-        return Constants.lysine;
-      case "leu":
-        return Constants.leucine;
-      case "met":
-        return Constants.methionine;
-      case "asn":
-        return Constants.asparagine;
-      case "gln":
-        return Constants.glutamine;
-      case "arg":
-        return Constants.arginine;
-      case "ser":
-        return Constants.serine;
-      case "thr":
-        return Constants.threonine;
-      case "val":
-        return Constants.valine;
-      case "trp":
-        return Constants.tryptophan;
-      case "tyr":
-        return Constants.tyrosine;
-      default:
-        return null;
+      case "ala": return DihedralAngleConstants.ala;
+      case "cys": return DihedralAngleConstants.cys;
+      case "asp": return DihedralAngleConstants.asp;
+      case "glu": return DihedralAngleConstants.glu;
+      case "phe": return DihedralAngleConstants.phe;
+      case "his": return DihedralAngleConstants.his;
+      case "ile": return DihedralAngleConstants.ile;
+      case "lys": return DihedralAngleConstants.lys;
+      case "leu": return DihedralAngleConstants.leu;
+      case "met": return DihedralAngleConstants.met;
+      case "asn": return DihedralAngleConstants.asn;
+      case "gln": return DihedralAngleConstants.gln;
+      case "arg": return DihedralAngleConstants.arg;
+      case "ser": return DihedralAngleConstants.ser;
+      case "thr": return DihedralAngleConstants.thr;
+      case "val": return DihedralAngleConstants.val;
+      case "trp": return DihedralAngleConstants.trp;
+      case "tyr": return DihedralAngleConstants.tyr;
+      default: return null;
     }
   }
 
@@ -380,45 +361,26 @@ public record DihedralAngle(
 
 	public static double getRadius(String resName) {
 		switch (resName.toLowerCase()) {
-			case "ala":
-				return 4;
-			case "cys":
-				return 5.5;
-			case "asp":
-				return 6.5;
-			case "glu":
-				return 7;
-			case "phe":
-				return 9;
-			case "his":
-				return 8;
-			case "ile":
-				return 7;
-			case "lys":
-				return 9.5;
-			case "leu":
-				return 7;
-			case "met":
-				return 9;
-			case "asn":
-				return 7;
-			case "gln":
-				return 7.5;
-			case "arg":
-				return 10;
-			case "ser":
-				return 5.5;
-			case "thr":
-				return 6.5;
-			case "val":
-				return 6;
-			case "trp":
-				return 10.5;
-			case "tyr":
-				return 10;
-			default:
-				// we don't do anything with these residues so we can safely give 0
-				return 0;
+			case "ala": return 4;
+			case "cys": return 5.5;
+			case "asp": return 6.5;
+			case "glu": return 7;
+			case "phe": return 9;
+			case "his": return 8;
+			case "ile": return 7;
+			case "lys": return 9.5;
+			case "leu": return 7;
+			case "met": return 9;
+			case "asn": return 7;
+			case "gln": return 7.5;
+			case "arg": return 10;
+			case "ser": return 5.5;
+			case "thr": return 6.5;
+			case "val": return 6;
+			case "trp": return 10.5;
+			case "tyr": return 10;
+			// we don't do anything with these residues so we can safely give 0
+			default: return 0;
 		}
 	}
 }

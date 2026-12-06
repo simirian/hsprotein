@@ -14,7 +14,7 @@ import org.biojava.nbio.structure.asa.GroupAsa;
 
 import edu.wpi.hsprotein.filemanager.ProteinManager;
 import edu.wpi.hsprotein.helpers.InputValidation;
-import edu.wpi.hsprotein.rotations.DihedralAngle;
+import edu.wpi.hsprotein.data.DihedralAngle;
 import edu.wpi.hsprotein.rotations.Rotator;
 
 class Main {

@@ -11,6 +11,8 @@ import org.biojava.nbio.structure.Chain;
 import org.biojava.nbio.structure.Group;
 import org.biojava.nbio.structure.align.util.RotationAxis;
 
+import edu.wpi.hsprotein.data.DihedralAngle;
+
 /**
  * InnerRotator
  */
