@@ -8,7 +8,6 @@ import org.biojava.nbio.structure.Chain;
 import org.biojava.nbio.structure.Group;
 import org.biojava.nbio.structure.GroupType;
 
-import edu.wpi.hsprotein.data.AtomicRadii;
 import edu.wpi.hsprotein.data.DihedralAngle;
 
 public final class CalcEnergy {
@@ -18,10 +17,9 @@ public final class CalcEnergy {
 	 * @param a2 The second atom to check.
 	 * @return The energy of interaction.
 	 */
-	static double getEnergy(Atom a1, Atom a2) {
-		String resName = a1.getGroup().getPDBName();
-		double distance = Calc.getDistanceFast(a1, a2);
-		double rsum = AtomicRadii.getRadius(resName, a1.getName()) + AtomicRadii.getRadius(resName, a2.getName());
+	static double getEnergy(AtomRadius a1, AtomRadius a2) {
+		double distance = Calc.getDistanceFast(a1.atom(), a2.atom());
+		double rsum = a1.radius() + a2.radius();
 		rsum *= rsum;
 		if (distance > rsum)
 			return 0.0;
@@ -34,9 +32,9 @@ public final class CalcEnergy {
 	 * @param clashes The atoms of the same residue which the atom might clash with, supplied by a {@link DihedralAngle}.
 	 * @return The energy of the atom's interaction with the rest of the chain.
 	 */
-	static double calculateEnergy(Atom atom, Atom[] clashes) {
+	static double calculateEnergy(AtomRadius atom, AtomRadius[] clashes) {
 		double energy = 0.0;
-		for (Atom clash : clashes)
+		for (AtomRadius clash : clashes)
 			energy += getEnergy(atom, clash);
 		return energy;
 	}

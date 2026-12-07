@@ -11,16 +11,36 @@ import org.biojava.nbio.structure.Chain;
 import org.biojava.nbio.structure.Group;
 import org.biojava.nbio.structure.align.util.RotationAxis;
 
+import edu.wpi.hsprotein.data.AtomicRadii;
 import edu.wpi.hsprotein.data.DihedralAngle;
 
-/**
- * InnerRotator
- */
+/** An exception specialized for carrying informating about missing atoms. */
+final class MissingAtomException extends RuntimeException {
+	String atom;
+	Group residue;
+
+	public MissingAtomException(String message, String atom, Group residue) {
+		super(message);
+		this.atom = atom;
+		this.residue = residue;
+	}
+}
+
+/** A pair of an atom and its approximate atomic radius. */
+final record AtomRadius(
+		Atom atom,
+		double radius) {
+	public AtomRadius(Atom atom) {
+		this(atom, AtomicRadii.getRadius(atom.getGroup().getPDBName(), atom.getName()));
+	}
+}
+
+/** Cache for the atoms in a dihedral angle and their radii. */
 final record DihedralAtomCache(
-		Atom a1, Atom a2, Atom a3, Atom a4,
-		Atom[] rotations,
-		Atom[] mightClash,
-		Atom[] clashesWith) {
+		AtomRadius a1, AtomRadius a2, AtomRadius a3, AtomRadius a4,
+		AtomRadius[] rotations,
+		AtomRadius[] mightClash,
+		AtomRadius[] clashesWith) {
 }
 
 /**
@@ -66,35 +86,42 @@ public class Rotator {
 		nearAtoms = CalcEnergy.getNearAtoms(center, radius, chain);
 
 		// Generate the atom cache for this residue
-		LinkedList<DihedralAtomCache> cacheList = new LinkedList<DihedralAtomCache>();
+		LinkedList<DihedralAtomCache> cacheList = new LinkedList<>();
 		for (DihedralAngle dih : dihAngles) {
-			LinkedList<Atom> clashesWith = new LinkedList<Atom>();
+			LinkedList<AtomRadius> clashesWith = new LinkedList<>();
 			// We can clash with only nearby atoms from other residues, or ones from this residue which are in the clashesWith list
 			for (Atom atom : nearAtoms)
 				if (atom.getGroup().getResidueNumber() != group.getResidueNumber()
 						|| Arrays.stream(dih.clashesWith()).anyMatch(atom.getName()::equals))
-					clashesWith.add(atom);
-			DihedralAtomCache cache = new DihedralAtomCache(
-					group.getAtom(dih.a1()), group.getAtom(dih.a2()), group.getAtom(dih.a3()), group.getAtom(dih.a4()),
-					Arrays.stream(dih.rotations()).map(e -> group.getAtom(e)).filter(e -> e != null).toArray(Atom[]::new),
-					Arrays.stream(dih.mightClash()).map(e -> group.getAtom(e)).filter(e -> e != null).toArray(Atom[]::new),
-					clashesWith.toArray(Atom[]::new));
-			if (cache.a1() == null)
+					clashesWith.add(new AtomRadius(atom));
+			Atom a1 = group.getAtom(dih.a1());
+			Atom a2 = group.getAtom(dih.a2());
+			Atom a3 = group.getAtom(dih.a3());
+			Atom a4 = group.getAtom(dih.a4());
+			if (a1 == null)
 				throw new RuntimeException("Missing a1 " + dih.a1() + " in " + resName);
-			if (cache.a2() == null)
+			if (a2 == null)
 				throw new RuntimeException("Missing a2 " + dih.a2() + " in " + resName);
-			if (cache.a3() == null)
+			if (a3 == null)
 				throw new RuntimeException("Missing a3 " + dih.a3() + " in " + resName);
-			if (cache.a4() == null)
+			if (a4 == null)
 				throw new RuntimeException("Missing a4 " + dih.a4() + " in " + resName);
+			DihedralAtomCache cache = new DihedralAtomCache(
+					new AtomRadius(a1), new AtomRadius(a2), new AtomRadius(a3), new AtomRadius(a4),
+					Arrays.stream(dih.rotations()).map(e -> group.getAtom(e)).filter(e -> e != null).map(e -> new AtomRadius(e)).toArray(AtomRadius[]::new),
+					Arrays.stream(dih.mightClash()).map(e -> group.getAtom(e)).filter(e -> e != null).map(e -> new AtomRadius(e)).toArray(AtomRadius[]::new),
+					clashesWith.toArray(AtomRadius[]::new));
 			cacheList.add(cache);
 		}
 		atomCaches = cacheList.toArray(DihedralAtomCache[]::new);
 
 		originalAngles = (int[]) Array.newInstance(int.class, atomCaches.length);
 		for (int i = 0; i < atomCaches.length; ++i)
-			originalAngles[i] = (int) DihedralAngle.calcAngle(atomCaches[i].a1(), atomCaches[i].a2(), atomCaches[i].a3(),
-					atomCaches[i].a4());
+			originalAngles[i] = (int) DihedralAngle.calcAngle(
+					atomCaches[i].a1().atom(),
+					atomCaches[i].a2().atom(),
+					atomCaches[i].a3().atom(),
+					atomCaches[i].a4().atom());
 
 		// Zero out the dihedral angles of the amino acid
 		startAngles = (int[]) Array.newInstance(int.class, atomCaches.length);
@@ -103,13 +130,16 @@ public class Rotator {
 	}
 
 	/**
-	 * Calculates the current output of the amino acid from its "true zero" position and resets it to that value.
+	 * Calculates the current output of the amino acid from its "true zero" position
+	 * and resets it to that value.
 	 */
 	public void zeroOutAminoAcid() {
 		for (DihedralAtomCache cache : atomCaches) {
-			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(cache.a2(), cache.a3()), cache.a3(), 0);
-			dihedralAxis.rotate(cache.rotations(),
-					Math.toRadians(-DihedralAngle.calcAngle(cache.a1(), cache.a2(), cache.a3(), cache.a4())));
+			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(cache.a2().atom(), cache.a3().atom()),
+					cache.a3().atom(), 0);
+			dihedralAxis.rotate(Arrays.stream(cache.rotations()).map(e -> e.atom()).toArray(Atom[]::new),
+					Math.toRadians(
+							-DihedralAngle.calcAngle(cache.a1().atom(), cache.a2().atom(), cache.a3().atom(), cache.a4().atom())));
 		}
 	}
 
@@ -129,8 +159,10 @@ public class Rotator {
 		zeroOutAminoAcid();
 		for (int i = 0; i < atomCaches.length; ++i) {
 			DihedralAtomCache cache = atomCaches[i];
-			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(cache.a2(), cache.a3()), cache.a3(), 0);
-			dihedralAxis.rotate(cache.rotations(), Math.toRadians(angles[i]));
+			RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(cache.a2().atom(), cache.a3().atom()),
+					cache.a3().atom(), 0);
+			dihedralAxis.rotate(Arrays.stream(cache.rotations()).map(e -> e.atom()).toArray(Atom[]::new),
+					Math.toRadians(angles[i]));
 		}
 	}
 
@@ -146,18 +178,19 @@ public class Rotator {
 	 * @param currentEnergy the calculated energy of the previously rotated dihedral angles
 	 */
 	private void rotateFindEnergy(int currentIndex, int[] currentAngles, double currentEnergy) {
-		Atom atom1 = atomCaches[currentIndex].a2();
-		Atom atom2 = atomCaches[currentIndex].a3();
+		Atom atom1 = atomCaches[currentIndex].a2().atom();
+		Atom atom2 = atomCaches[currentIndex].a3().atom();
 		RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(atom1, atom2), atom2, 0);
 
 		for (int i = 0; i < 360; i += 5) {
 			// Rotate all connected atoms
 			if (i != 0)
-				dihedralAxis.rotate(atomCaches[currentIndex].rotations(), Math.toRadians(5));
+				dihedralAxis.rotate(Arrays.stream(atomCaches[currentIndex].rotations()).map(e -> e.atom()).toArray(Atom[]::new),
+						Math.toRadians(5));
 
 			// Calculate energy of the current dihedral angle
 			double totalEnergy = currentEnergy;
-			for (Atom clashAtom : atomCaches[currentIndex].mightClash())
+			for (AtomRadius clashAtom : atomCaches[currentIndex].mightClash())
 				totalEnergy += CalcEnergy.calculateEnergy(clashAtom, atomCaches[currentIndex].clashesWith());
 
 			// If not on the last dihedral angle, continue to rotate the later angles
@@ -193,17 +226,17 @@ public class Rotator {
 	 * @param dih the index of the dihedral angle currently being worked on
 	 */
 	private void rotateFast(int currentIndex, int[] currentAngles, double currentEnergy) {
-		Atom atom1 = atomCaches[currentIndex].a2();
-		Atom atom2 = atomCaches[currentIndex].a3();
+		Atom atom1 = atomCaches[currentIndex].a2().atom();
+		Atom atom2 = atomCaches[currentIndex].a3().atom();
 		RotationAxis dihedralAxis = new RotationAxis(Calc.subtract(atom1, atom2), atom2, 0);
 
 		for (int i = 5 + startAngles[currentIndex]; i < 365 + startAngles[currentIndex]; i += 5) {
 			// Rotate all connected atoms
-			dihedralAxis.rotate(atomCaches[currentIndex].rotations(), Math.toRadians(5));
+			dihedralAxis.rotate(Arrays.stream(atomCaches[currentIndex].rotations()).map(e -> e.atom()).toArray(Atom[]::new), Math.toRadians(5));
 
 			// Calculate energy of the current dihedral angle
 			double totalEnergy = currentEnergy;
-			for (Atom clashAtom : atomCaches[currentIndex].mightClash())
+			for (AtomRadius clashAtom : atomCaches[currentIndex].mightClash())
 				totalEnergy += CalcEnergy.calculateEnergy(clashAtom, atomCaches[currentIndex].clashesWith());
 
 			// Don't recurse if we're over the energy threshold
