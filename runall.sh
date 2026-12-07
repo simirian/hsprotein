@@ -11,7 +11,7 @@ echo "STARTING EXECUTION AT $(date)"
 in=$(realpath $1)
 out=$(realpath $2)
 dir=$(which $0)
-mkdir -p $2
+mkdir -p $out
 cd ${dir%/*}
 mvn compile
 
