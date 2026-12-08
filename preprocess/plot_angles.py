@@ -6,6 +6,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 
+indir: str
+outdir: str
+reference: str | None
+
 resnames = [
     "ala",
     "cys",
@@ -28,73 +32,109 @@ resnames = [
 ]
 
 
-def add_to_heatmap(heatmap: np.ndarray | None, batch: list[list[str]]) -> np.ndarray | None:
+def add_to_heatmap(heatmap: np.ndarray | None, batch: list[list[float]]) -> np.ndarray | None:
     """
     Adds batch entries to a heatmap.
 
     heatmap: Numpy array of shape (72, 72) which will be added to.
-    batch: List of entries, each entry should have this form with the number of
-        angles appropriate to the residue (at least 2):
-        `STRUCTURE, RESNUM, TIME_NS, ENERGY, ANGLE1, ANGLE2, ...`
+    batch: List of entries, each entry is a residue and each residue is a list
+           of angles. There should be at least two angles per residue.
     """
-    if len(batch[0]) < 6:
+    if min([len(x) for x in batch]) < 2:
         return None
     if heatmap is None:
         heatmap = np.zeros((72, 72))
     count = len(batch)
     for entry in batch:
-        a1 = int(float(entry[4]) / 5)
-        a2 = int(float(entry[5]) / 5)
+        a1 = int(entry[0] / 5)
+        a2 = int(entry[1] / 5)
         heatmap[a2][a1] += 1 / count
     return heatmap
 
 
-def add_to_angles(angles: np.ndarray | None, batch: list[list[str]]) -> np.ndarray | None:
+def add_to_angles(angles: np.ndarray | None, batch: list[list[float]]) -> np.ndarray | None:
     """
     Adds batch entries to the angle counts.
 
     angles: Numpy array of shape (72, x) where x is the length of batch[0].
-    batch: List of entries, each entry should have this form with the number of
-        angles appropriate to the residue:
-        `STRUCTURE, RESNUM, TIME_NS, ENERGY, ANGLE1, ...`
+    batch: List of entries, each entry is a residue and each residue is a list
+           of angles. Each residue should have the same number of angles.
     """
     if angles is None:
-        angles = np.zeros((72, len(batch[0]) - 4))
+        angles = np.zeros((72, len(batch[0])))
     count = len(batch)
     for entry in batch:
-        for angle in range(4, len(entry)):
-            a = int(float(entry[angle]) / 5)
-            angles[a][angle - 4] += 1 / count
+        for angle in range(len(entry)):
+            a = int(entry[angle] / 5)
+            angles[a][angle] += 1 / count
     return angles
 
 
+def add_to_error(
+    error: list[list[float]] | None,
+    batch: list[list[float]],
+    struct: str,
+    res: str,
+    resnum: str,
+) -> list[list[float]] | None:
+    """
+    error: Array of error values which will be updated. This is a per-residue
+           value with shape (x, n) where x is the number of dihedral angles in
+           the residue and n is the number of unique residues.
+    batch: Array of residue angle sets.
+    struct: Name of the structure the batch is from.
+    res: Number of the residue the batch is from.
+    real: The ground-truth data for this residue type.
+    """
+    if reference is None:
+        return error
+    with open(os.path.join(reference, res + ".csv"), "r") as f:
+        reader = csv.reader(f, lineterminator="\n")
+        correct = None
+        for row in reader:
+            if row[0] == struct and row[1] == resnum:
+                correct = np.array([float(x) for x in row[4:]])
+                break
+        if correct is None:
+            return error
+        if error is None:
+            error = []
+        array_batch = np.array(batch)
+        repeat_batch = np.concat([array_batch, array_batch - 360, array_batch + 360])
+        batch_error = np.abs(repeat_batch - correct).min(0)
+        error.append(batch_error.tolist())
+        return error
+
+
 def read_res_data(
-    indir: str, residue: str
-) -> tuple[np.ndarray | None, np.ndarray | None]:
+    residue: str,
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
     heatmap = None
     angles = None
+    error = None
     with open(os.path.join(indir, residue + ".csv"), "r") as f:
         reader = csv.reader(f, lineterminator="\n")
-        batch: list[list[str]] | None = None
+        batch: list[list[float]] | None = None
         structure: str
         resnum: str
         for row in reader:
             if batch is None:
-                batch = [row]
+                batch = [[float(x) for x in row[4:]]]
                 structure = row[0]
                 resnum = row[1]
             elif structure == row[0] and resnum == row[1]:
-                batch.append(row)
+                batch.append([float(x) for x in row[4:]])
             else:
                 heatmap = add_to_heatmap(heatmap, batch)
                 angles = add_to_angles(angles, batch)
-                batch = [row]
+                error = add_to_error(error, batch, structure, residue, resnum)
+                batch = [[float(x) for x in row[4:]]]
                 structure = row[0]
-                resnum = row[0]
+                resnum = row[1]
         if batch is not None:
             heatmap = add_to_heatmap(heatmap, batch)
             angles = add_to_angles(angles, batch)
-    return heatmap, angles
+    return heatmap, angles, np.array(error) if error is not None else None
 
 
 def plot_heatmap(heatmap: np.ndarray, name: str) -> Axes:
@@ -113,16 +153,31 @@ def plot_heatmap(heatmap: np.ndarray, name: str) -> Axes:
 def plot_angles(angles: np.ndarray, name: str) -> Axes:
     plt.figure()
     ax: Axes = plt.subplot()
-    ax.plot(angles / angles.max(0))
+    ax.plot(angles / angles.sum(0))
     ax.legend([f"X{x + 1}" for x in range(angles.shape[1])])
     ax.set_xticks([x * 6 for x in range(12)], [f"{x * 30}°" for x in range(12)])
     ax.set_title(name)
     return ax
 
 
-def main(indir: str, outdir: str) -> None:
+def plot_error(error: np.ndarray, name: str) -> Axes:
+    plt.figure()
+    ax: Axes = plt.subplot()
+    ax.violinplot(error)
+    ax.set_xticks(
+        [x + 1 for x in range(error.shape[1])],
+        [f"X{x + 1}" for x in range(error.shape[1])],
+    )
+    ax.set_yticks([x * 20 for x in range(10)], [f"{x * 20}°" for x in range(10)])
+    ax.set_xlabel("angle")
+    ax.set_ylabel("error")
+    ax.set_title(name)
+    return ax
+
+
+def main() -> None:
     for res in resnames:
-        heatmap, angles = read_res_data(indir, res)
+        heatmap, angles, error = read_res_data(res)
         if heatmap is not None:
             plot_heatmap(heatmap, res.upper())
             plt.savefig(os.path.join(outdir, res + "-heatmap.png"))
@@ -131,9 +186,15 @@ def main(indir: str, outdir: str) -> None:
             plot_angles(angles, res.upper())
             plt.savefig(os.path.join(outdir, res + ".png"))
             plt.close()
+        if error is not None:
+            plot_error(error, res.upper())
+            plt.savefig(os.path.join(outdir, res + "-error.png"))
+            plt.close()
 
 
-def parse_args() -> tuple[str, str]:
+def parse_args() -> None:
+    global indir, outdir, reference
+
     parser = ArgumentParser()
     parser.add_argument(
         "indir",
@@ -147,9 +208,20 @@ def parse_args() -> tuple[str, str]:
         type=str,
         help="A directory in which to place output information.",
     )
+    parser.add_argument(
+        "-r",
+        "--reference",
+        action="append",
+        nargs="?",
+        help="A directory in which to find ground-truth data.",
+    )
     args = parser.parse_args()
-    return args.indir[0], args.outdir[0]
+
+    indir = args.indir[0]
+    outdir = args.outdir[0]
+    reference = args.reference[0] if args.reference is not None else None
 
 
 if __name__ == "__main__":
-    main(*parse_args())
+    parse_args()
+    main()
