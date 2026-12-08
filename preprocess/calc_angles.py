@@ -10,11 +10,16 @@ from biotite.structure.io import load_structure
 dihedrals: dict[str, list[tuple[str, str, str, str]]] = {
     "ala": [("N", "CA", "CB", "HB1")],
     "cys": [("N", "CA", "CB", "SG"), ("CA", "CB", "SG", "HG")],
-    "asp": [("N", "CA", "CB", "CG"), ("CA", "CB", "CG", "OD1")],
+    "asp": [
+        ("N", "CA", "CB", "CG"),
+        ("CA", "CB", "CG", "OD1"),
+        ("CB", "CG", "OD2", "HD2"),
+    ],
     "glu": [
         ("N", "CA", "CB", "CG"),
         ("CA", "CB", "CG", "CD"),
         ("CB", "CG", "CD", "OE1"),
+        ("CG", "CD", "OE2", "HE2"),
     ],
     "phe": [("N", "CA", "CB", "CG"), ("CA", "CB", "CG", "CD1")],
     "his": [("N", "CA", "CB", "CG"), ("CA", "CB", "CG", "ND1")],
@@ -134,13 +139,18 @@ def add_structure_dihedrals(structure: AtomArray | AtomArrayStack, name: str, ou
             angles[res_name] = []
 
         res_angles: list[int] = []
+        ok = True
         for i in range(len(res_dihedrals)):
             atoms = get_dihedral_atoms(structure, res_id, name, res_dihedrals[i], missing)
             if atoms is not None:
-                angle = dihedral(*atoms)[0] if atoms else np.nan
+                angle = dihedral(*atoms)[0]
                 # flip the angle because the dihedral function returns backwards angles
                 res_angles.append(int(-np.rad2deg(angle) + 360) % 360)
-        angles[res_name].append((res_id, res_angles))
+            else:
+                ok = False
+                break
+        if ok:
+            angles[res_name].append((res_id, res_angles))
 
     with open(os.path.join(outdir, "missing.csv"), "a") as f:
         writer = csv.writer(f, lineterminator="\n")
@@ -154,7 +164,7 @@ def add_structure_dihedrals(structure: AtomArray | AtomArrayStack, name: str, ou
 
 def main(infile: str, outdir: str):
     for file in get_structure_file_list(infile):
-        basename = os.path.splitext(os.path.basename(file))[0]
+        basename = os.path.basename(file)
         add_structure_dihedrals(load_structure(file), basename, outdir)
 
 if __name__ == "__main__":
